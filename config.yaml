@@ -1,0 +1,77 @@
+# Konfigurasi Terkunci Eksperimen Benchmark Preprocessing OCR
+# Kalibrasi dilakukan HANYA pada 10 halaman pilot set (dikunci via git tag: pilot-frozen)
+
+seed:
+  global: 42
+  page_offset: true  # seed degradasi per halaman = 42 + page_id
+
+dataset:
+  language: "en"
+  layout: "single_column"
+  page_size: "A5"
+  dpi: 300
+  width_px: 1748
+  height_px: 2480
+  fonts:
+    - "Liberation Serif"
+    - "Liberation Sans"
+  font_size_pt: 11
+  words_per_page_min: 300
+  words_per_page_max: 420
+  pilot_pages: 10
+  test_pages: 100
+  image_format: "png"  # lossless
+
+degradations:
+  gaussian_noise_sigma:
+    mild: 10
+    moderate: 25
+    severe: 40
+  gaussian_blur_sigma_px:
+    mild: 1.0
+    moderate: 2.0
+    severe: 3.0
+  low_contrast_alpha:
+    mild: 0.6
+    moderate: 0.4
+    severe: 0.2
+
+preprocessing:
+  treatments:
+    - "P0_baseline"
+    - "P1_otsu"
+    - "P2_adaptive_threshold"
+    - "P3_bilateral"
+    - "P4_clahe"
+    - "P5_unsharp"
+    - "P6_pipeline_bilateral_clahe_otsu"
+  params:
+    adaptive_block_size: 31
+    adaptive_c: 10
+    bilateral_d: 9
+    bilateral_sigma_color: 75
+    bilateral_sigma_space: 75
+    clahe_clip_limit: 2.0
+    clahe_tile_grid: [8, 8]
+    unsharp_sigma: 1.5
+    unsharp_amount: 1.5
+
+ocr_engines:
+  tesseract:
+    lang: "eng"
+    oem: 1
+    psm: 3
+    omp_thread_limit: 1
+  paddleocr:
+    model: "PP-OCRv5"
+    use_doc_orientation_classify: false
+    use_doc_unwarping: false
+    use_textline_orientation: false
+
+evaluation:
+  unicode_normalization: "NFC"
+  preserve_case: true
+  timing_warmup_runs: 1
+  timing_repeat_runs: 3
+  alpha: 0.05
+  bootstrap_resamples: 10000
