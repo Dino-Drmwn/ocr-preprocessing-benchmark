@@ -1,18 +1,22 @@
-# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-*.egg-info/
+.env
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Generated image datasets (~7,000+ PNG files can be regenerated from seed 42)
-data/raw_books/
-data/clean_pages/
-data/degraded_pages/
-data/preprocessed_pages/
+# Generated or source data
+/data/books/*.txt
+/data/generated/**
+/results/**
+!/data/books/README.md
+!/data/generated/.gitkeep
+!/results/.gitkeep
 
-# OS & IDE
-.DS_Store
-Thumbs.db
+# Local editor files
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db

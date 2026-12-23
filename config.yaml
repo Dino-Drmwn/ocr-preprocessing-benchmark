@@ -1,50 +1,59 @@
-# Konfigurasi Terkunci Eksperimen Benchmark Preprocessing OCR
-# Kalibrasi dilakukan HANYA pada 10 halaman pilot set (dikunci via git tag: pilot-frozen)
-
 seed:
   global: 42
-  page_offset: true  # seed degradasi per halaman = 42 + page_id
+  page_seed_multiplier: 1000003
 
 dataset:
-  language: "en"
-  layout: "single_column"
-  page_size: "A5"
+  language: en
+  layout: single_column
+  page_size: A5
   dpi: 300
   width_px: 1748
   height_px: 2480
-  fonts:
-    - "Liberation Serif"
-    - "Liberation Sans"
   font_size_pt: 11
+  margin_fraction: 0.09
+  target_words_per_page: 360
   words_per_page_min: 300
   words_per_page_max: 420
-  pilot_pages: 10
   test_pages: 100
-  image_format: "png"  # lossless
+  test_pages_per_book: 10
+  pilot_pages: 10
+  test_book_ids: [1342, 84, 1661, 2701, 11, 1260, 35, 345, 1400, 158]
+  pilot_book_ids: [98]
+  books:
+    - {id: 1342, title: Pride and Prejudice}
+    - {id: 84, title: Frankenstein; or, The Modern Prometheus}
+    - {id: 1661, title: The Adventures of Sherlock Holmes}
+    - {id: 2701, title: Moby-Dick; or, The Whale}
+    - {id: 11, title: Alice's Adventures in Wonderland}
+    - {id: 1260, title: Jane Eyre}
+    - {id: 35, title: The Time Machine}
+    - {id: 345, title: Dracula}
+    - {id: 1400, title: Great Expectations}
+    - {id: 158, title: Emma}
+    - {id: 98, title: A Tale of Two Cities}
+  fonts:
+    - name: Times New Roman
+      windows_file: times.ttf
+      linux_file: LiberationSerif-Regular.ttf
+      candidates: []
+    - name: Arial
+      windows_file: arial.ttf
+      linux_file: LiberationSans-Regular.ttf
+      candidates: []
+  books_dir: data/books
+  clean_images_dir: data/generated/images/clean
+  degraded_images_dir: data/generated/images/degraded
+  ground_truth_path: data/generated/ground_truth.jsonl
+  manifest_path: data/generated/manifest_clean.csv
+  degradation_manifest_path: data/generated/manifest_all_conditions.csv
 
 degradations:
-  gaussian_noise_sigma:
-    mild: 10
-    moderate: 25
-    severe: 40
-  gaussian_blur_sigma_px:
-    mild: 1.0
-    moderate: 2.0
-    severe: 3.0
-  low_contrast_alpha:
-    mild: 0.6
-    moderate: 0.4
-    severe: 0.2
+  gaussian_noise_sigma: {mild: 10, moderate: 25, severe: 40}
+  gaussian_blur_sigma_px: {mild: 1.0, moderate: 2.0, severe: 3.0}
+  low_contrast_alpha: {mild: 0.6, moderate: 0.4, severe: 0.2}
 
 preprocessing:
-  treatments:
-    - "P0_baseline"
-    - "P1_otsu"
-    - "P2_adaptive_threshold"
-    - "P3_bilateral"
-    - "P4_clahe"
-    - "P5_unsharp"
-    - "P6_pipeline_bilateral_clahe_otsu"
+  treatments: [P0_baseline, P1_otsu, P2_adaptive_threshold, P3_bilateral, P4_clahe, P5_unsharp, P6_pipeline_bilateral_clahe_otsu]
   params:
     adaptive_block_size: 31
     adaptive_c: 10
@@ -58,20 +67,23 @@ preprocessing:
 
 ocr_engines:
   tesseract:
-    lang: "eng"
+    lang: eng
     oem: 1
     psm: 3
     omp_thread_limit: 1
+    timeout_seconds: 60
+    executable: null
   paddleocr:
-    model: "PP-OCRv5"
-    use_doc_orientation_classify: false
-    use_doc_unwarping: false
-    use_textline_orientation: false
+    lang: en
+    ocr_version: PP-OCRv5
+    engine: paddle_static
+    device: cpu
+    cpu_threads: 1
 
 evaluation:
-  unicode_normalization: "NFC"
-  preserve_case: true
-  timing_warmup_runs: 1
-  timing_repeat_runs: 3
-  alpha: 0.05
+  timing_repeats: 3
+  retry_failed_once: true
   bootstrap_resamples: 10000
+  alpha: 0.05
+  observations_path: results/observations.csv
+  analysis_dir: results/analysis

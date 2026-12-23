@@ -1,60 +1,110 @@
 # OCR Preprocessing Benchmark
 
-Evaluasi komparatif berdesain faktorial atas teknik *image preprocessing* klasik terhadap performa **Tesseract 5 (LSTM)** dan **PaddleOCR (PP-OCRv5)** pada citra dokumen terdegradasi.
+Program eksperimen untuk mengukur pengaruh preprocessing klasik terhadap OCR Tesseract 5 dan PaddleOCR PP-OCRv5 pada halaman teks Inggris yang disintesis dengan degradasi citra terkontrol.
 
-- **Mata Kuliah**: Metodologi Penelitian (25TI3102) — D4 Teknik Informatika, JTK POLBAN
-- **Tim Peneliti**: Muhamad Dino Dermawan (241524015) & Roufiel Hadi (241524028)
-- **Repositori**: `https://github.com/Dino-Drmwn/ocr-preprocessing-benchmark`
+**Status:** program sudah memiliki alur dataset, preprocessing, OCR, logging, dan analisis. Belum ada hasil penelitian yang dimasukkan. Jalankan pilot, kunci konfigurasi, lalu jalankan test set sebelum menulis kesimpulan empiris.
 
-## Struktur Repositori
+## Desain penelitian yang dikodekan
+
+- 10 buku untuk test, masing-masing 10 halaman. Satu buku berbeda dipakai hanya untuk pilot 10 halaman. Pemisahan berdasarkan buku menjaga sumber pilot dan test tetap terpisah.
+- 100 halaman test × 10 kondisi (bersih, noise 3 tingkat, blur 3 tingkat, kontras rendah 3 tingkat) × 7 perlakuan × 2 mesin OCR = 14.000 sel benchmark.
+- Setiap sel OCR memiliki tiga pengulangan terukur. Program mencatat satu baris per pengulangan. Warm-up satu kali per mesin memakai citra pilot, dikeluarkan dari hasil.
+- CER adalah outcome primer. WER adalah outcome sekunder. Waktu preprocessing, waktu OCR, dan waktu total dicatat terpisah.
+- Pengulangan runtime diringkas ke halaman yang sama dan tidak dianggap sebagai sampel independen.
+- Karena 10 halaman diambil dari setiap buku, inferensi menggunakan ringkasan per buku (n=10), bukan menganggap 100 halaman sebagai sampel independen. Sepuluh judul adalah sumber tetap yang dipilih untuk benchmark, bukan sampel acak semua buku; klaim tidak digeneralisasi ke seluruh Gutenberg. Seluruh halaman tetap masuk ringkasan deskriptif.
+
+## Isi repositori
 
 ```text
-ocr-preprocessing-benchmark/
-├── config.yaml                         # Parameter degradasi, preprocessing, OCR, & seed terkunci
-├── requirements.txt                    # Daftar dependensi Python
-├── LICENSE                             # Lisensi MIT untuk kode proyek
-├── .gitignore                          # Mengecualikan citra turunan & cache lokal
-├── README.md                           # Dokumentasi utama & panduan reproduksi
-├── docs/
-│   └── ETHICS_AND_DATA_MANAGEMENT.md   # Protokol bebas PII, etika, & kepatuhan lisensi
-├── src/
-│   ├── render_pages.py                 # Rendering halaman A5 300 DPI + ground truth eksak + filter PII
-│   ├── degrade.py                      # Sintesis degradasi terkontrol (seed 42 + page_id) + SHA-256
-│   ├── preprocess.py                   # 7 perlakuan OpenCV (P0–P6) tanpa akses ground truth
-│   └── evaluate.py                     # Normalisasi Unicode NFC, CER/WER, & timer perf_counter
-├── data/                               # Direktori data (citra turunan di-ignore dari Git)
-└── results/                            # Direktori keluaran log & tabel evaluasi
+config.yaml
+src/
+  render_pages.py       # unduh sumber Gutenberg, seleksi segmen, render A5, ground truth, manifest
+  degrade.py            # noise, blur, kontras rendah, checksum
+  preprocess.py         # P0–P6
+  ocr_engine.py         # adaptor lokal Tesseract dan PaddleOCR
+  run_benchmark.py      # runner faktorial, pengacakan urutan, retry, logging
+  evaluate.py           # normalisasi NFC, CER/WER, pengulangan runtime
+  analyze_results.py    # analisis dan keluaran ringkasan
+
+data/books/             # cache teks Project Gutenberg
+data/generated/         # citra dan manifest, tidak disimpan ke Git
+results/                 # observasi mentah dan tabel analisis, tidak disimpan ke Git
 ```
 
-## Lingkungan Eksekusi & Instalasi
+## Kebutuhan lingkungan
 
-1. Pastikan **Python 3.11** dan binary **Tesseract 5** sudah terpasang di sistem.
-2. Buat virtual environment dan pasang dependensi:
-   ```bash
-   python -m venv .venv
-   # Windows: .venv\Scripts\activate
-   # Linux/macOS: source .venv/bin/activate
-   pip install -r requirements.txt
+- Python 3.11 x64
+- Tesseract 5 dan data bahasa `eng`
+- PaddleOCR 3.0.3 dan PaddlePaddle 3.0.0 CPU
+- Font Times New Roman dan Arial di Windows; atau Liberation Serif dan Liberation Sans pada Linux
+- Ruang disk untuk citra. Manifest mencakup 1.100 citra bersih/terdegradasi untuk 100 halaman test dan 10 pilot (10 kondisi per halaman); preprocessing diterapkan saat benchmark berjalan, bukan disimpan sebagai 7.000 salinan permanen.
+
+Buat lingkungan Python baru, lalu pasang PaddlePaddle dengan indeks CPU resmi. Setelah itu pasang dependensi Python:
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install paddlepaddle==3.0.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+python -m pip install -r requirements.txt
+python -m src.run_benchmark --help
+```
+
+Tesseract adalah aplikasi sistem. Pastikan `tesseract --version` bekerja atau isi `ocr_engines.tesseract.executable` di `config.yaml`. Model PaddleOCR akan diunduh saat inisialisasi pertama jika belum ada di cache. Eksekusi OCR tetap berjalan lokal; unduhan model berbeda dari pengiriman citra ke layanan OCR cloud.
+
+## Urutan menjalankan eksperimen
+
+1. Tinjau `config.yaml` dan protokol `docs/PROTOKOL_EKSPERIMEN.md`. Pastikan daftar buku, font, model, parameter dan analisis sudah disetujui kelompok.
+2. Bentuk dataset. Perintah ini mengunduh teks Project Gutenberg yang tercantum dan menyimpan checksum sumber, font, serta citra:
+
+   ```powershell
+   python -m src.render_pages --split all
+   python -m src.degrade --split all
    ```
-3. Catat lingkungan perangkat keras sebelum menjalankan eksperimen:
-   ```bash
-   pip freeze > results/pip_freeze.txt
+
+   Jika teks sudah disediakan di `data/books/<ID>.txt`, gunakan `--no-download` pada renderer.
+3. Jalankan pilot saja:
+
+   ```powershell
+   python -m src.run_benchmark --split pilot --engine all
    ```
 
-## Determinisme & Reproducibility
+   Periksa keluaran, determinisme, hasil per font dan perilaku kegagalan. Jika mengubah parameter setelah pilot, bangun ulang manifest dan catat commit baru. Jangan mengubah konfigurasi setelah melihat hasil test.
+4. Bekukan `config.yaml` dan rencana analisis di Git. Baru setelah itu jalankan test:
 
-- **Global Random Seed**: `42` (`PYTHONHASHSEED=42`, Python `random`, dan `numpy.random.default_rng(42)`).
-- **Seed Degradasi per Halaman**: `42 + page_id` sehingga pola *noise* unik per halaman namun identik (*bit-for-bit reproducible*) saat dijalankan ulang.
-- **Kontrol Thread**: `OMP_THREAD_LIMIT=1` untuk Tesseract dan jumlah *thread* tetap untuk PaddleOCR.
-- **Pencegahan Data Leakage**: Seluruh parameter pada `config.yaml` dikalibrasi **hanya** menggunakan 10 halaman *pilot set* lalu dikunci melalui `git tag pilot-frozen` sebelum 100 halaman *evaluation set* diproses.
+   ```powershell
+   python -m src.run_benchmark --split test --engine all --resume
+   python -m src.analyze_results
+   ```
 
-## Etika Penelitian, Privasi (Bebas PII), & Lisensi
+   `--resume` melanjutkan sel yang telah selesai. Simpan commit, tag Git, versi paket, versi Tesseract, OS, CPU, font hash dan versi model pada laporan eksperimen.
 
-- **Bebas PII**: Seluruh citra disintesis dari korpus teks cetak berbahasa Inggris domain publik (Project Gutenberg), tanpa subjek manusia maupun dokumen pribadi. Skrip `src/render_pages.py` menyaring teks dengan *regex* terhadap alamat email, nomor telepon, dan nomor identitas sebelum rendering.
-- **Inferensi Lokal (Offline)**: Tesseract 5 dan PaddleOCR dijalankan secara lokal tanpa mengirim data ke layanan *cloud* pihak ketiga.
-- **Lisensi**:
-  - Kode proyek: **MIT License**
-  - Teks sumber: **Public Domain (Project Gutenberg)**
-  - OpenCV, Tesseract 5, PaddleOCR, `jiwer`: **Apache-2.0**
-  - `rapidfuzz`: **MIT**
-  - Font Liberation (Serif & Sans): **SIL OFL 1.1**
+## Berkas hasil
+
+- `data/generated/manifest_clean.csv` mencatat `page_id`, split, buku, segmen teks, font dan hash sumber/citra.
+- `data/generated/manifest_all_conditions.csv` mencatat 10 citra kondisi per halaman dan checksum.
+- `data/generated/ground_truth.jsonl` menghubungkan halaman dengan teks sumber.
+- `results/observations.csv` berisi keluaran OCR dan pengukuran per pengulangan.
+- `results/analysis/` berisi tabel CSV per RQ, `analysis_report.md`, heatmap CER per kondisi, dan plot Pareto CER–waktu deskriptif.
+
+Keluaran OCR disimpan mentah untuk memastikan metrik bisa dihitung ulang. Untuk data ini, kontennya berasal dari buku domain publik. Jangan masukkan sumber yang berisi data pribadi.
+
+## Definisi analisis
+
+**RQ1.** Untuk setiap mesin, CER dirata-ratakan pada 10 kondisi per halaman lalu dirata-ratakan per buku (10 buku menjadi unit inferensi). Uji Friedman tujuh perlakuan dikoreksi Holm pada dua uji omnibus, satu per mesin; enam perbandingan P0 terhadap P1–P6 memakai Wilcoxon berpasangan dan koreksi Holm dalam satu keluarga 12 perbandingan lintas dua mesin. WER dilaporkan sebagai outcome sekunder.
+
+**RQ2.** Per halaman dan teknik, Degradation Gap (DG) adalah CER pada kondisi degradasi dikurangi CER bersih. DG dirata-ratakan pada tiga tingkat keparahan dan halaman di dalam setiap buku. Friedman omnibus dikoreksi Holm atas enam strata; P0 dibandingkan dengan P1–P6 menggunakan Wilcoxon berpasangan dan Holm atas 36 perbandingan. CER absolut dan hasil tiap tingkat tetap dilaporkan agar DG kecil tidak salah dibaca sebagai akurasi tinggi.
+
+**RQ3.** Waktu total dirata-ratakan per halaman untuk semua kondisi, lalu per buku. Uji waktu memakai 10 ringkasan buku per mesin; Spearman antara perubahan CER dan waktu juga memakai 10 pasangan buku per perlakuan dan mesin. Frontier Pareto bersifat deskriptif per mesin dan kondisi.
+
+CI bootstrap diambil dengan resampling buku berpasangan. Asumsi uji, jumlah buku lengkap, data gagal, dan semua perubahan protokol harus dicatat sebelum menginterpretasikan p-value. Ukuran inferensial hanya 10 judul yang dipilih tetap; hasilnya merangkum sumber ini, bukan semua buku Gutenberg, dengan daya terbatas. Rencana masih perlu peer review statistik dosen sebelum test set dibuka.
+
+## Batas interpretasi
+
+Eksperimen memakai prosa Inggris satu kolom, citra hasil rendering komputer, dua keluarga font, dan tiga degradasi sintetis. Hasil tidak mewakili dokumen hasil pemindaian nyata, bahasa Indonesia, handwriting, tata letak multi-kolom, skew, atau bayangan. Model OCR pra-latih mungkin pernah melihat sebagian teks Project Gutenberg saat pelatihan, dan hal itu tidak dapat dikesampingkan. Sebut hasil sebagai benchmark terkontrol, bukan bukti performa produksi.
+
+## Referensi sumber sistem
+
+- Project Gutenberg, “Free eBooks”: https://www.gutenberg.org/
+- PaddleOCR 3.0.3, dokumentasi instalasi: https://www.paddleocr.ai/v3.0.3/en/quick_start.html
+- PaddleOCR 3.x, API OCR dan opsi `PP-OCRv5`: https://www.paddleocr.ai/latest/en/version3.x/pipeline_usage/OCR.html
